@@ -3,6 +3,18 @@
 All notable changes to `@useauthio/nextjs` are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1] — 2026-12-27
+
+Includes everything in 0.9.0, which was tagged but never reached npm.
+
+### Fixed
+- **A sign-in that took longer than 5 minutes was refused with
+  `csrf_state_mismatch`, even with a correct code.** The state cookie (and
+  the PKCE cookies beside it) expired after 5 minutes, while emailed codes
+  and links are valid for 10. `callbackStateCookieMaxAge` now defaults to
+  1 hour. On older versions, pass `callbackStateCookieMaxAge: 3600` to
+  `createAuthioSignInHandler`.
+
 ## [0.9.0] — 2026-11-21
 
 ### Security

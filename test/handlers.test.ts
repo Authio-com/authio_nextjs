@@ -364,6 +364,26 @@ describe("createAuthioCallbackHandler", () => {
 // -------------------------------------------------------------------------
 
 describe("createAuthioSignInHandler", () => {
+  // Emailed codes and links are valid for 10 minutes, counted from when they
+  // are sent, which can be well after the cookie is set.
+  it.each([
+    ["hosted sign-in", {}, ["authio_callback_state"]],
+    [
+      "OAuth authorize",
+      { oauthAuthorize: { clientId: "client_1" } },
+      ["authio_callback_state", "authio_pkce_verifier", "authio_oauth_client_id"],
+    ],
+  ])("keeps the %s cookies for an hour", async (_name, options, names) => {
+    const res = await createAuthioSignInHandler(options).GET(
+      makeReq("https://app.test/api/auth/sign-in"),
+    );
+    const cookies = res.headers.getSetCookie();
+    for (const name of names) {
+      const cookie = cookies.find((c) => c.startsWith(`${name}=`));
+      expect(cookie).toMatch(/Max-Age=3600(;|$)/i);
+    }
+  });
+
   it("mints a nonce, sets the cookie, and redirects to the hosted UI with the same value", async () => {
     const handlers = createAuthioSignInHandler();
     const res = await handlers.GET(
