@@ -42,12 +42,12 @@ export interface AuthioCookieConfig {
    */
   callbackStateCookieName?: string;
   /**
-   * TTL for the callback-state cookie in seconds. Defaults to 5
-   * minutes — long enough for the user to complete the sign-in
-   * ceremony (open mail client, click magic-link, return; or click
-   * "Sign in with Google", auth at the IdP, return) but short enough
-   * that an attacker who plants the cookie has a tight clock to
-   * exploit it.
+   * TTL for the callback-state cookie in seconds. Defaults to 1 hour.
+   * It must outlast the whole sign-in: time spent on the hosted page
+   * plus the emailed code or link, which alone is valid for 10 minutes.
+   * If it expires first, a correct sign-in is refused with
+   * `csrf_state_mismatch`. The cookie is a random, HttpOnly, single-use
+   * value, so a longer lifetime does not make it easier to forge.
    */
   callbackStateCookieMaxAge?: number;
   /**
@@ -106,7 +106,7 @@ export const DEFAULT_REFRESH_COOKIE = "authio_refresh";
 export const DEFAULT_ACCESS_COOKIE_MAX_AGE = 15 * 60;
 export const DEFAULT_REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 export const DEFAULT_CALLBACK_STATE_COOKIE = "authio_callback_state";
-export const DEFAULT_CALLBACK_STATE_COOKIE_MAX_AGE = 5 * 60;
+export const DEFAULT_CALLBACK_STATE_COOKIE_MAX_AGE = 60 * 60;
 export const DEFAULT_PKCE_VERIFIER_COOKIE = "authio_pkce_verifier";
 export const DEFAULT_OAUTH_CLIENT_ID_COOKIE = "authio_oauth_client_id";
 export const DEFAULT_DPOP_COOKIE = "authio_dpop_key";
