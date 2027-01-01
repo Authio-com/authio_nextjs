@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 // The middleware now verifies the access cookie against the JWKS
@@ -29,9 +29,34 @@ function fails(code?: string) {
   jwtVerify.mockRejectedValue(Object.assign(new Error("nope"), { code }));
 }
 
+const PROJECT_ENV_BEFORE = process.env.AUTHIO_PROJECT_ID;
+
 beforeEach(() => {
   jwtVerify.mockReset();
   verifies();
+  process.env.AUTHIO_PROJECT_ID = "proj_test";
+});
+
+afterEach(() => {
+  if (PROJECT_ENV_BEFORE === undefined) delete process.env.AUTHIO_PROJECT_ID;
+  else process.env.AUTHIO_PROJECT_ID = PROJECT_ENV_BEFORE;
+});
+
+describe("createAuthioMiddleware project binding", () => {
+  it("refuses to build when no project id is configured", () => {
+    delete process.env.AUTHIO_PROJECT_ID;
+    expect(() => createAuthioMiddleware()).toThrow(/AUTHIO_PROJECT_ID/);
+  });
+
+  it("builds without a project id when verification is off", () => {
+    delete process.env.AUTHIO_PROJECT_ID;
+    expect(() => createAuthioMiddleware({ verify: false })).not.toThrow();
+  });
+
+  it("builds with allowAnyProject as an explicit opt-out", () => {
+    delete process.env.AUTHIO_PROJECT_ID;
+    expect(() => createAuthioMiddleware({ allowAnyProject: true })).not.toThrow();
+  });
 });
 
 function makeReq(

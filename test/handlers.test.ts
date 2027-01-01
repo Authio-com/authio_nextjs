@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, afterAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import {
   AUTHIO_SIGNIN_FLASH_COOKIE,
   createAuthioCallbackHandler as createSecureAuthioCallbackHandler,
@@ -720,6 +723,77 @@ describe("createAuthioCallbackHandler — acceptOAuthCode", () => {
 // -------------------------------------------------------------------------
 // Callback handler — JWT verification (defense in depth on top of the nonce check)
 // -------------------------------------------------------------------------
+
+describe("createAuthioCallbackHandler — token binding", () => {
+  // jose fetches the JWKS over node:http here, not the global fetch, so
+  // serve the key set from a real loopback server. Each test gets its own
+  // server and URL, because the callback caches its JWKS handle per URL.
+  const servers: Server[] = [];
+  afterAll(async () => {
+    await Promise.all(servers.map((srv) => new Promise<void>((r) => srv.close(() => r()))));
+  });
+
+  async function mintFor(
+    claims: { iss?: string; aud?: string; project_id?: string },
+  ): Promise<{ jwksUrl: string; token: string }> {
+    const { privateKey, publicKey } = await generateKeyPair("EdDSA", {
+      crv: "Ed25519",
+      extractable: true,
+    });
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "cb-kid";
+    jwk.alg = "EdDSA";
+    jwk.use = "sig";
+    const body = JSON.stringify({ keys: [jwk] });
+    const srv = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(body);
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    servers.push(srv);
+    const port = (srv.address() as AddressInfo).port;
+    const token = await new SignJWT({ project_id: claims.project_id ?? "proj_test" })
+      .setProtectedHeader({ alg: "EdDSA", kid: "cb-kid" })
+      .setSubject("user_1")
+      .setIssuer(claims.iss ?? "https://identity.authio.com")
+      .setAudience(claims.aud ?? "authio")
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(privateKey);
+    return { jwksUrl: `http://127.0.0.1:${port}/v1/auth/.well-known/jwks.json`, token };
+  }
+
+  async function callbackWith(token: string, verifyAccessToken: object) {
+    const handler = createAuthioCallbackHandler({ verifyAccessToken });
+    return handler(makeReq(`https://app.test/api/auth/callback?access_token=${token}`));
+  }
+
+  it("refuses a valid token from another issuer by default", async () => {
+    const { jwksUrl, token } = await mintFor({ iss: "https://evil.example.com" });
+    const res = await callbackWith(token, { jwksUrl });
+    expect(setCookieMap(res)[AUTHIO_SIGNIN_FLASH_COOKIE]).toBe("invalid_token");
+    expect(setCookieMap(res).authio_session).toBeUndefined();
+  });
+
+  it("refuses a valid token for another audience by default", async () => {
+    const { jwksUrl, token } = await mintFor({ aud: "someone-else" });
+    const res = await callbackWith(token, { jwksUrl });
+    expect(setCookieMap(res)[AUTHIO_SIGNIN_FLASH_COOKIE]).toBe("invalid_token");
+  });
+
+  it("refuses a token minted in another project when the project is configured", async () => {
+    const { jwksUrl, token } = await mintFor({ project_id: "proj_other" });
+    const res = await callbackWith(token, { jwksUrl, projectId: "proj_test" });
+    expect(setCookieMap(res)[AUTHIO_SIGNIN_FLASH_COOKIE]).toBe("invalid_token");
+    expect(setCookieMap(res).authio_session).toBeUndefined();
+  });
+
+  it("accepts a token for the right issuer, audience and project", async () => {
+    const { jwksUrl, token } = await mintFor({});
+    const res = await callbackWith(token, { jwksUrl, projectId: "proj_test" });
+    expect(setCookieMap(res).authio_session).toBe(token);
+  });
+});
 
 describe("createAuthioCallbackHandler — verifyAccessToken", () => {
   it("bounces with invalid_token when verification fails", async () => {

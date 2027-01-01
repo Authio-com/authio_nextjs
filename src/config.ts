@@ -169,6 +169,36 @@ export function safeNext(raw: string | null | undefined): string {
  * quickstart already requires for the Lobby redirect — now also binds
  * token verification to your tenant, with no extra code.
  */
+/**
+ * Thrown when token verification has no project id to bind tokens to.
+ * `code` is `config_error`, so it can be told apart from an invalid token.
+ */
+export class AuthioProjectIdError extends Error {
+  readonly code = "config_error";
+
+  constructor(where: string) {
+    super(
+      `authio: ${where} needs your project id. Set AUTHIO_PROJECT_ID in your server ` +
+        "environment or pass projectId. Only tooling that verifies tokens for several " +
+        "projects should pass allowAnyProject: true.",
+    );
+    this.name = "AuthioProjectIdError";
+  }
+}
+
+/**
+ * Refuse to verify tokens with no project id, unless the caller opted out
+ * with `allowAnyProject: true`. Call it before any JWKS work.
+ */
+export function assertProjectBound(
+  where: string,
+  projectId: string | undefined,
+  allowAnyProject: boolean | undefined,
+): void {
+  if (projectId || allowAnyProject === true) return;
+  throw new AuthioProjectIdError(where);
+}
+
 export function envProjectId(): string | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const p = (globalThis as any).process as

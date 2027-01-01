@@ -36,6 +36,7 @@ describe("verifyToken", () => {
     jwtVerify.mockResolvedValue({
       payload: {
         sub: "user_123",
+        project_id: "proj_test",
         act_org: "org_abc",
         act_role: "admin",
         sid: "sess_xyz",
@@ -47,6 +48,7 @@ describe("verifyToken", () => {
 
     const result = await verifyToken("fake.jwt.token", {
       apiUrl: "https://api.example.com",
+      projectId: "proj_test",
     });
     expect(result).toEqual({
       userId: "user_123",
@@ -67,21 +69,23 @@ describe("verifyToken", () => {
     const denylist = new MemorySessionDenylist();
     denylist.add("sess_revoked", Date.now() + 60_000);
     jwtVerify.mockResolvedValue({
-      payload: { sub: "user_123", sid: "sess_revoked" },
+      payload: { sub: "user_123", sid: "sess_revoked", project_id: "proj_test" },
       protectedHeader: { alg: "EdDSA" },
     });
     const refused = await verifyToken("fake.jwt.token", {
       apiUrl: "https://api.example.com",
+      projectId: "proj_test",
       sessionDenylist: denylist,
     });
     expect(refused.userId).toBeNull();
 
     jwtVerify.mockResolvedValue({
-      payload: { sub: "user_123", sid: "sess_alive" },
+      payload: { sub: "user_123", sid: "sess_alive", project_id: "proj_test" },
       protectedHeader: { alg: "EdDSA" },
     });
     const allowed = await verifyToken("fake.jwt.token", {
       apiUrl: "https://api.example.com",
+      projectId: "proj_test",
       sessionDenylist: denylist,
     });
     expect(allowed.userId).toBe("user_123");
@@ -94,8 +98,8 @@ describe("verifyToken", () => {
   // skipped that check entirely; without projectId enforcement, a token
   // minted in a DIFFERENT Authio project verified successfully here.
   it("passes production's real issuer/audience to jose by default", async () => {
-    jwtVerify.mockResolvedValue({ payload: { sub: "user_1" } });
-    await verifyToken("fake.jwt.token", { apiUrl: "https://api.example.com" });
+    jwtVerify.mockResolvedValue({ payload: { sub: "user_1", project_id: "proj_test" } });
+    await verifyToken("fake.jwt.token", { apiUrl: "https://api.example.com", projectId: "proj_test" });
     expect(jwtVerify.mock.calls[0]![2]).toMatchObject({
       issuer: "https://identity.authio.com",
       audience: "authio",
@@ -103,9 +107,10 @@ describe("verifyToken", () => {
   });
 
   it("honours explicit issuer/audience overrides", async () => {
-    jwtVerify.mockResolvedValue({ payload: { sub: "user_1" } });
+    jwtVerify.mockResolvedValue({ payload: { sub: "user_1", project_id: "proj_test" } });
     await verifyToken("fake.jwt.token", {
       apiUrl: "https://api.example.com",
+      projectId: "proj_test",
       issuer: "https://issuer.example.test",
       audience: "custom-aud",
     });
@@ -129,7 +134,7 @@ describe("verifyToken", () => {
   it("refuses a token with no project_id claim at all when projectId is configured", async () => {
     // No project_id claim is exactly the shape of a widget/platform/m2m
     // token, or a legacy customer token minted before this claim existed.
-    jwtVerify.mockResolvedValue({ payload: { sub: "user_1" } });
+    jwtVerify.mockResolvedValue({ payload: { sub: "user_1", project_id: "proj_test" } });
     const result = await verifyToken("fake.jwt.token", {
       apiUrl: "https://api.example.com",
       projectId: "proj_mine",
@@ -148,7 +153,23 @@ describe("verifyToken", () => {
     expect(result.userId).toBe("user_1");
   });
 
-  it("does not enforce project_id when neither opts nor AUTHIO_PROJECT_ID is set (back-compat)", async () => {
+  it("refuses to verify when neither opts nor AUTHIO_PROJECT_ID is set", async () => {
+    const prev = process.env.AUTHIO_PROJECT_ID;
+    delete process.env.AUTHIO_PROJECT_ID;
+    try {
+      jwtVerify.mockResolvedValue({
+        payload: { sub: "user_1", project_id: "proj_whatever" },
+      });
+      await expect(
+        verifyToken("fake.jwt.token", { apiUrl: "https://api.example.com" }),
+      ).rejects.toThrow(/AUTHIO_PROJECT_ID/);
+      expect(jwtVerify).not.toHaveBeenCalled();
+    } finally {
+      if (prev !== undefined) process.env.AUTHIO_PROJECT_ID = prev;
+    }
+  });
+
+  it("accepts any project only with the explicit allowAnyProject opt-out", async () => {
     const prev = process.env.AUTHIO_PROJECT_ID;
     delete process.env.AUTHIO_PROJECT_ID;
     try {
@@ -157,6 +178,7 @@ describe("verifyToken", () => {
       });
       const result = await verifyToken("fake.jwt.token", {
         apiUrl: "https://api.example.com",
+        allowAnyProject: true,
       });
       expect(result.userId).toBe("user_1");
     } finally {
