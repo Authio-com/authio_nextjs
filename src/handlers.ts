@@ -434,6 +434,9 @@ function getCallbackJwks(jwksUrl: string) {
   return cachedCallbackJwks;
 }
 
+const CALLBACK_DEFAULT_ISSUER = "https://identity.authio.com";
+const CALLBACK_DEFAULT_AUDIENCE = "authio";
+
 /**
  * Verify the access JWT carried in a callback URL against the
  * configured JWKS. Algorithm is pinned to EdDSA (auth-core's signer
@@ -442,9 +445,6 @@ function getCallbackJwks(jwksUrl: string) {
  * `/sign-in?error=invalid_token` so an attacker can never plant a
  * forged token in the victim's cookie jar via a crafted callback URL.
  */
-const CALLBACK_DEFAULT_ISSUER = "https://identity.authio.com";
-const CALLBACK_DEFAULT_AUDIENCE = "authio";
-
 async function verifyCallbackToken(
   token: string,
   cfg: ResolvedAuthioCookieConfig,
