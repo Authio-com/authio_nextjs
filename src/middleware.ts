@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { SessionDenylist } from "./webhook";
-import { DEFAULT_API_URL, envProjectId } from "./config";
+import { assertProjectBound, DEFAULT_API_URL, envProjectId } from "./config";
 
 export interface AuthMiddlewareOptions {
   /** Auth-core base URL (e.g. https://api.authio.com). */
@@ -16,6 +16,11 @@ export interface AuthMiddlewareOptions {
    * Authio project verifies successfully here, not just yours.
    */
   projectId?: string;
+  /**
+   * Skip the project check on purpose. Defaults to false. Only for tooling
+   * that verifies tokens for several Authio projects.
+   */
+  allowAnyProject?: boolean;
   /** Routes that don't require a session (string equality or regex). */
   publicRoutes?: (string | RegExp)[];
   signInUrl?: string;
@@ -62,6 +67,7 @@ export function authMiddleware(opts: AuthMiddlewareOptions = {}) {
   const { publicRoutes = [], signInUrl = "/sign-in" } = opts;
   // Tenant binding defaults to AUTHIO_PROJECT_ID — see config.envProjectId.
   const projectId = opts.projectId ?? envProjectId();
+  assertProjectBound("authMiddleware", projectId, opts.allowAnyProject);
 
   return async function middleware(req: NextRequest) {
     const { pathname } = req.nextUrl;

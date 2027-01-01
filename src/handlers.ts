@@ -195,10 +195,17 @@ export function readAuthioSignInError(source: {
 }
 
 export interface AuthioCallbackTokenVerification {
-  /** JWT issuer the token must declare. */
+  /** JWT issuer the token must declare. Defaults to Authio's production issuer. */
   issuer?: string;
-  /** JWT audience the token must declare. */
+  /** JWT audience the token must declare. Defaults to `authio`. */
   audience?: string;
+  /**
+   * Project the token must belong to. Defaults to `AUTHIO_PROJECT_ID` when
+   * set. When neither is set the project is not checked here. The token
+   * is still checked by the middleware and `verifyToken`, which refuse to
+   * run without a project id.
+   */
+  projectId?: string;
   /**
    * JWKS URL. Defaults to `${apiUrl}/v1/auth/.well-known/jwks.json`.
    * Override only if your deployment serves the JWKS off a different
@@ -427,6 +434,9 @@ function getCallbackJwks(jwksUrl: string) {
   return cachedCallbackJwks;
 }
 
+const CALLBACK_DEFAULT_ISSUER = "https://identity.authio.com";
+const CALLBACK_DEFAULT_AUDIENCE = "authio";
+
 /**
  * Verify the access JWT carried in a callback URL against the
  * configured JWKS. Algorithm is pinned to EdDSA (auth-core's signer
@@ -443,12 +453,16 @@ async function verifyCallbackToken(
   const v: AuthioCallbackTokenVerification = spec === true ? {} : spec;
   const jwksUrl =
     v.jwksUrl ?? `${cfg.apiUrl}/v1/auth/.well-known/jwks.json`;
+  // Issuer and audience are always checked, with the production defaults.
+  // The project is checked whenever it is known.
+  const projectId = v.projectId?.trim() || envProjectId();
   try {
-    await jwtVerify(token, getCallbackJwks(jwksUrl), {
-      issuer: v.issuer,
-      audience: v.audience,
+    const { payload } = await jwtVerify(token, getCallbackJwks(jwksUrl), {
+      issuer: v.issuer ?? CALLBACK_DEFAULT_ISSUER,
+      audience: v.audience ?? CALLBACK_DEFAULT_AUDIENCE,
       algorithms: ["EdDSA"],
     });
+    if (projectId && payload.project_id !== projectId) return false;
     return true;
   } catch {
     return false;

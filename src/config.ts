@@ -156,6 +156,36 @@ export function safeNext(raw: string | null | undefined): string {
 }
 
 /**
+ * Thrown when token verification has no project id to bind tokens to.
+ * `code` is `config_error`, so it can be told apart from an invalid token.
+ */
+export class AuthioProjectIdError extends Error {
+  readonly code = "config_error";
+
+  constructor(where: string) {
+    super(
+      `authio: ${where} needs your project id. Set AUTHIO_PROJECT_ID in your server ` +
+        "environment or pass projectId. Only tooling that verifies tokens for several " +
+        "projects should pass allowAnyProject: true.",
+    );
+    this.name = "AuthioProjectIdError";
+  }
+}
+
+/**
+ * Refuse to verify tokens with no project id, unless the caller opted out
+ * with `allowAnyProject: true`. Call it before any JWKS work.
+ */
+export function assertProjectBound(
+  where: string,
+  projectId: string | undefined,
+  allowAnyProject: boolean | undefined,
+): void {
+  if (projectId || allowAnyProject === true) return;
+  throw new AuthioProjectIdError(where);
+}
+
+/**
  * Project ID from the `AUTHIO_PROJECT_ID` server env var, or undefined
  * when unset/blank. Never stringifies `undefined`.
  *

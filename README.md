@@ -142,6 +142,8 @@ var name is legacy; the API field is still `project_id`. Set it in server
 env so `createAuthioSignInHandler()` can forward it to Lobby (via a signed
 `ctx` token when auth-core supports it, or legacy query params as fallback).
 
+Token verification needs the same value. `authMiddleware()` and `createAuthioMiddleware()` throw when it is missing, and `verifyToken()` and `auth()` throw `AuthioProjectIdError` (code `config_error`) when a token arrives without it. Without the project, any other Authio project's token would be accepted. The error names `AUTHIO_PROJECT_ID` and the `projectId` option. Pass `allowAnyProject: true` only for tooling that verifies tokens for several Authio projects on purpose.
+
 The sign-in handler's default hosted UI URL is `https://auth.authio.com/`.
 Customers on the platform Lobby or a branded auth host pass `hostedUiUrl`:
 

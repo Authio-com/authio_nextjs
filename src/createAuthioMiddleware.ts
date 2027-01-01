@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
+  assertProjectBound,
   DEFAULT_API_URL,
   DEFAULT_REFRESH_COOKIE,
   DEFAULT_SESSION_COOKIE,
@@ -9,18 +10,6 @@ import {
 
 const DEFAULT_ISSUER = "https://identity.authio.com";
 const DEFAULT_AUDIENCE = "authio";
-
-let warnedNoProjectBinding = false;
-function warnNoProjectBinding(): void {
-  if (warnedNoProjectBinding) return;
-  warnedNoProjectBinding = true;
-  console.warn(
-    "[@useauthio/nextjs] No projectId configured and AUTHIO_PROJECT_ID is unset, " +
-      "so this middleware verifies signatures but does NOT bind tokens to your " +
-      "tenant. A token minted in any other Authio project will pass. " +
-      "Set AUTHIO_PROJECT_ID=proj_… in your server env.",
-  );
-}
 
 export interface AuthioMiddlewareOptions {
   /** Cookie name for the access JWT. Defaults to "authio_session". */
@@ -80,8 +69,14 @@ export interface AuthioMiddlewareOptions {
    * server env. Every tenant's tokens share one signing key and one
    * issuer/audience, so this claim is the only thing separating your
    * users from someone else's Authio project — see `config.envProjectId`.
+   * Required while `verify` is on: building the middleware throws without it.
    */
   projectId?: string;
+  /**
+   * Skip the project check on purpose. Defaults to false. Only for tooling
+   * that verifies tokens for several Authio projects.
+   */
+  allowAnyProject?: boolean;
   /**
    * Verify the access cookie's signature, expiry, issuer, audience and
    * tenant before letting the request through. Defaults to `true`.
@@ -208,7 +203,7 @@ export function createAuthioMiddleware(opts: AuthioMiddlewareOptions = {}) {
     ? createRemoteJWKSet(new URL(apiUrl + "/v1/auth/.well-known/jwks.json"))
     : null;
 
-  if (verify && !projectId) warnNoProjectBinding();
+  if (verify) assertProjectBound("createAuthioMiddleware", projectId, opts.allowAnyProject);
 
   /**
    * True when the access cookie is a genuine, unexpired token for this

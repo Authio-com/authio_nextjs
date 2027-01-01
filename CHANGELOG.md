@@ -3,6 +3,12 @@
 All notable changes to `@useauthio/nextjs` are documented here. This project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] — 2027-01-01
+
+### Breaking
+- Token verification requires a project id. `authMiddleware()` and `createAuthioMiddleware()` throw at construction when `verify` is on and neither `projectId` nor `AUTHIO_PROJECT_ID` is set. Before, they logged a one-time warning and accepted tokens from any Authio project. `verifyToken()` and `auth()` throw `AuthioProjectIdError` (code `config_error`) instead of returning an empty session. To opt out on purpose, pass `allowAnyProject: true`.
+- The callback's `verifyAccessToken` always checks `iss` and `aud`, with the production defaults. It checks the project when one is configured (`projectId`, or `AUTHIO_PROJECT_ID`). Before, `iss`, `aud` and the project were not checked by default.
+
 ## [0.9.1] — 2026-12-27
 
 Includes everything in 0.9.0, which was tagged but never reached npm.
